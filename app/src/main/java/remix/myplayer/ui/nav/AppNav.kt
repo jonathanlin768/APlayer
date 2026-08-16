@@ -56,6 +56,10 @@ import remix.myplayer.ui.screen.crop.CropScreen
 import remix.myplayer.ui.screen.detail.DetailScreen
 import remix.myplayer.ui.screen.history.HistoryScreen
 import remix.myplayer.ui.screen.home.HomeScreen
+import remix.myplayer.ui.screen.bilibili.BilibiliCollectionScreen
+import remix.myplayer.ui.screen.bilibili.BilibiliImportHomeScreen
+import remix.myplayer.ui.screen.bilibili.BilibiliSingleScreen
+import remix.myplayer.ui.screen.bilibili.BilibiliTasksScreen
 import remix.myplayer.ui.screen.setting.SettingDetailScreen
 import remix.myplayer.ui.screen.setting.SettingScreen
 import remix.myplayer.ui.screen.setting.ReplayGainSettingScreen
@@ -63,6 +67,8 @@ import remix.myplayer.ui.screen.smb.SmbDetailScreen
 import remix.myplayer.ui.screen.webdav.WebDavDetailScreen
 import remix.myplayer.util.Constants
 import remix.myplayer.viewmodel.libraryViewModel
+import remix.myplayer.viewmodel.ShareDestination
+import remix.myplayer.viewmodel.bilibiliImportViewModel
 import java.io.File
 import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
@@ -82,6 +88,10 @@ const val RouteCustomCoverCrop = "custom_cover_crop"
 const val RouteTagEditCrop = "tag_edit_crop"
 const val RouteEq = "eq"
 const val RouteSupport = "support"
+const val RouteBilibiliImport = "bilibili_import"
+const val RouteBilibiliSingle = "bilibili_single"
+const val RouteBilibiliCollection = "bilibili_collection"
+const val RouteBilibiliTasks = "bilibili_tasks"
 
 // 存在目标页 NavBackStackEntry.savedStateHandle 里的标志，
 // 标记该页是从播放页浮窗跳转过来的，退出时需要恢复浮窗
@@ -92,13 +102,25 @@ val playingScreenDeepLink = "aplayer://playingScreen".toUri()
 @Composable
 fun AppNav() {
   val snackBarHostState = remember { SnackbarHostState() }
+  val navController = LocalNavController.current
+  val bilibiliVM = bilibiliImportViewModel
+  LaunchedEffect(bilibiliVM) {
+    bilibiliVM.shareDestination.collect { destination ->
+      navController.navigate(
+        when (destination) {
+          ShareDestination.SINGLE -> RouteBilibiliSingle
+          ShareDestination.COLLECTION -> RouteBilibiliCollection
+        }
+      ) { launchSingleTop = true }
+    }
+  }
   ProvideSnackBarHostState(snackBarHostState) {
     Box(modifier = Modifier.fillMaxSize()) {
       AppScaffold {
         Box(modifier = Modifier.fillMaxSize()) {
           DialogContainer()
 
-          NavHost(LocalNavController.current, startDestination = RouteHome) {
+          NavHost(navController, startDestination = RouteHome) {
             normalAnimatedScreen(
               RouteHome,
             ) {
@@ -255,6 +277,22 @@ fun AppNav() {
 
             normalAnimatedScreen(RouteSupport) {
               SupportScreen()
+            }
+
+            normalAnimatedScreen(RouteBilibiliImport) {
+              BilibiliImportHomeScreen()
+            }
+
+            normalAnimatedScreen(RouteBilibiliSingle) {
+              BilibiliSingleScreen()
+            }
+
+            normalAnimatedScreen(RouteBilibiliCollection) {
+              BilibiliCollectionScreen()
+            }
+
+            normalAnimatedScreen(RouteBilibiliTasks) {
+              BilibiliTasksScreen()
             }
           }
         }

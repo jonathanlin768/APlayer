@@ -1,5 +1,7 @@
 package remix.myplayer.helper
 
+import android.content.Context
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import com.kyant.taglib.AudioProperties
 import com.kyant.taglib.Metadata
@@ -56,10 +58,20 @@ object AudioTagFile {
       TagLib.savePropertyMap(fd, propertyMap)
     }
 
+  fun savePropertyMap(context: Context, uri: Uri, propertyMap: PropertyMap): Boolean =
+    context.contentResolver.openFileDescriptor(uri, "rw")?.use { descriptor ->
+      TagLib.savePropertyMap(descriptor.dup().detachFd(), propertyMap)
+    } ?: false
+
   fun savePictures(file: File, pictures: Array<Picture>): Boolean =
     withFileDescriptor(file, ParcelFileDescriptor.MODE_READ_WRITE) { fd ->
       TagLib.savePictures(fd, pictures)
     }
+
+  fun savePictures(context: Context, uri: Uri, pictures: Array<Picture>): Boolean =
+    context.contentResolver.openFileDescriptor(uri, "rw")?.use { descriptor ->
+      TagLib.savePictures(descriptor.dup().detachFd(), pictures)
+    } ?: false
 
   fun firstValue(propertyMap: Map<String, Array<String>>?, key: String): String =
     propertyMap?.get(key)?.firstOrNull().orEmpty()

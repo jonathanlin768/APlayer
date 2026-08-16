@@ -66,4 +66,17 @@ internal object DbMigrations {
       db.execSQL("CREATE TABLE IF NOT EXISTS `Smb` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `alias` TEXT NOT NULL, `domain` TEXT, `account` TEXT NOT NULL, `pwd` TEXT NOT NULL, `server` TEXT NOT NULL, `share` TEXT NOT NULL, `lastUrl` TEXT NOT NULL, `createAt` INTEGER NOT NULL)")
     }
   }
+
+  val migration7to8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+      db.execSQL("CREATE TABLE IF NOT EXISTS `BilibiliSource` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bvid` TEXT NOT NULL, `cid` INTEGER NOT NULL, `page` INTEGER NOT NULL, `videoTitle` TEXT NOT NULL, `partTitle` TEXT NOT NULL, `uploader` TEXT NOT NULL, `coverUrl` TEXT NOT NULL, `durationSeconds` INTEGER NOT NULL, `mediaStoreId` INTEGER, `contentUri` TEXT, `filePath` TEXT, `completedAt` INTEGER)")
+      db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_BilibiliSource_bvid_cid` ON `BilibiliSource` (`bvid`, `cid`)")
+      db.execSQL("CREATE TABLE IF NOT EXISTS `BilibiliImportTask` (`id` TEXT NOT NULL, `playlistId` INTEGER NOT NULL, `playlistName` TEXT NOT NULL, `sourceType` TEXT NOT NULL, `favoriteId` INTEGER, `wifiOnly` INTEGER NOT NULL, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+      db.execSQL("CREATE TABLE IF NOT EXISTS `BilibiliImportItem` (`taskId` TEXT NOT NULL, `sourceId` INTEGER NOT NULL, `workId` TEXT, `state` TEXT NOT NULL, `downloadedBytes` INTEGER NOT NULL, `totalBytes` INTEGER NOT NULL, `retryCount` INTEGER NOT NULL, `error` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`taskId`, `sourceId`), FOREIGN KEY(`taskId`) REFERENCES `BilibiliImportTask`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`sourceId`) REFERENCES `BilibiliSource`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION)")
+      db.execSQL("CREATE INDEX IF NOT EXISTS `index_BilibiliImportItem_taskId` ON `BilibiliImportItem` (`taskId`)")
+      db.execSQL("CREATE INDEX IF NOT EXISTS `index_BilibiliImportItem_sourceId` ON `BilibiliImportItem` (`sourceId`)")
+      db.execSQL("CREATE TABLE IF NOT EXISTS `BilibiliCollectionLink` (`favoriteId` INTEGER NOT NULL, `mid` INTEGER NOT NULL, `remoteTitle` TEXT NOT NULL, `playlistId` INTEGER NOT NULL, `lastCheckedAt` INTEGER NOT NULL, PRIMARY KEY(`favoriteId`), FOREIGN KEY(`playlistId`) REFERENCES `PlayList`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+      db.execSQL("CREATE INDEX IF NOT EXISTS `index_BilibiliCollectionLink_playlistId` ON `BilibiliCollectionLink` (`playlistId`)")
+    }
+  }
 }

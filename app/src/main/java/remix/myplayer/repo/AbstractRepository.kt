@@ -14,7 +14,8 @@ abstract class AbstractRepository(private val settingPrefs: SettingPrefs) {
     get() {
       val deleteIds = settingPrefs.deleteIds
       val blacklist = settingPrefs.blacklist
-      val baseSelection = " _data != '' AND " + Audio.Media.SIZE + " > " + settingPrefs.scanSize
+      val baseSelection = " _data != '' AND (" + Audio.Media.SIZE + " > " +
+          settingPrefs.scanSize + " OR _data LIKE '%/Music/APlayer/Bilibili/%')"
       if (deleteIds.isEmpty() && blacklist.isEmpty()) {
         return baseSelection
       }

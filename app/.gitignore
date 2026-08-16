@@ -9,6 +9,7 @@
 /*
 !/libs
 !/src
+!/schemas
 !build.gradle.kts
 !Debug.jks
 !proguard-rules.pro

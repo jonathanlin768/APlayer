@@ -1,6 +1,5 @@
 package remix.myplayer.ui.activity.base
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -9,7 +8,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.Permission
 import com.hjq.permissions.XXPermissions
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +31,8 @@ import timber.log.Timber
 open class BaseActivity : ComponentActivity(), CoroutineScope by MainScope() {
 
   private var isDestroyed = false
+  private var necessaryPermissionRequestStarted = false
+  private var necessaryPermissionRequestInFlight = false
   var isForeground = false
     private set
 
@@ -65,6 +65,10 @@ open class BaseActivity : ComponentActivity(), CoroutineScope by MainScope() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     hasPermission = PermissionUtil.hasNecessaryPermission()
+    necessaryPermissionRequestStarted =
+      savedInstanceState?.getBoolean(STATE_NECESSARY_PERMISSION_REQUEST_STARTED) ?: false
+    necessaryPermissionRequestInFlight =
+      savedInstanceState?.getBoolean(STATE_NECESSARY_PERMISSION_REQUEST_IN_FLIGHT) ?: false
     //严格模式
     if (BuildConfig.DEBUG) {
 //      StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder()
@@ -87,23 +91,18 @@ open class BaseActivity : ComponentActivity(), CoroutineScope by MainScope() {
 //    } else{
 //      setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 //    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !XXPermissions.isGranted(
-        this,
-        Manifest.permission.POST_NOTIFICATIONS
-      )
-    ) {
-      XXPermissions.with(this)
-        .permission(Permission.POST_NOTIFICATIONS)
-        .request(object : OnPermissionCallback {
-          override fun onGranted(permissions: MutableList<String>, allGranted: Boolean) {
-            Timber.v("request notification permission onGranted")
-          }
+  }
 
-          override fun onDenied(permissions: MutableList<String>, doNotAskAgain: Boolean) {
-            Timber.v("request notification permission onDenied: $doNotAskAgain")
-          }
-        })
-    }
+  override fun onSaveInstanceState(outState: Bundle) {
+    outState.putBoolean(
+      STATE_NECESSARY_PERMISSION_REQUEST_STARTED,
+      necessaryPermissionRequestStarted
+    )
+    outState.putBoolean(
+      STATE_NECESSARY_PERMISSION_REQUEST_IN_FLIGHT,
+      necessaryPermissionRequestInFlight
+    )
+    super.onSaveInstanceState(outState)
   }
 
   override fun onDestroy() {
@@ -119,20 +118,30 @@ open class BaseActivity : ComponentActivity(), CoroutineScope by MainScope() {
   override fun onResume() {
     super.onResume()
     isForeground = true
-    if (!hasPermission) {
+    hasPermission = PermissionUtil.hasNecessaryPermission()
+    if (!hasPermission && !necessaryPermissionRequestStarted) {
+      necessaryPermissionRequestStarted = true
+      necessaryPermissionRequestInFlight = true
       XXPermissions.with(this)
         .permission(*NECESSARY_PERMISSIONS)
         .request { _, allGranted ->
+          necessaryPermissionRequestInFlight = false
           Timber.v("request necessary permission: $allGranted")
           if (allGranted != hasPermission) {
+            hasPermission = allGranted
             val intent = Intent(MusicService.PERMISSION_CHANGE)
             intent.putExtra(BaseMusicActivity.EXTRA_PERMISSION, allGranted)
             Util.sendLocalBroadcast(intent)
           }
+          onNecessaryPermissionRequestFinished()
         }
+    } else if (hasPermission || !necessaryPermissionRequestInFlight) {
+      onNecessaryPermissionRequestFinished()
     }
-
   }
+
+  /** Called only when no media permission dialog is active. */
+  protected open fun onNecessaryPermissionRequestFinished() = Unit
 
   override fun onPause() {
     super.onPause()
@@ -172,6 +181,11 @@ open class BaseActivity : ComponentActivity(), CoroutineScope by MainScope() {
   companion object {
 
     const val EXTRA_COVER = "extra_cover"
+
+    private const val STATE_NECESSARY_PERMISSION_REQUEST_STARTED =
+      "necessary_permission_request_started"
+    private const val STATE_NECESSARY_PERMISSION_REQUEST_IN_FLIGHT =
+      "necessary_permission_request_in_flight"
 
     val NECESSARY_PERMISSIONS =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

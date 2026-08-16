@@ -50,6 +50,7 @@ import remix.myplayer.data.prefs.ThemePrefs.Companion.LIGHT
 import remix.myplayer.misc.receiver.ExitReceiver
 import remix.myplayer.ui.nav.LocalNavController
 import remix.myplayer.ui.nav.RouteHistory
+import remix.myplayer.ui.nav.RouteBilibiliImport
 import remix.myplayer.ui.nav.RouteLastAdded
 import remix.myplayer.ui.nav.RouteSetting
 import remix.myplayer.ui.theme.AppTheme
@@ -65,6 +66,7 @@ private val drawerTitles = mutableListOf(
   R.string.drawer_song,
   R.string.drawer_history,
   R.string.drawer_recently_add,
+  R.string.bilibili_import,
   R.string.drawer_setting,
   R.string.exit
 )
@@ -73,6 +75,7 @@ private val drawerIcons = mutableListOf(
   R.drawable.ic_library_music_24dp,
   R.drawable.ic_history_24dp,
   R.drawable.ic_recent_24dp,
+  R.drawable.ic_font_download_24,
   R.drawable.ic_settings_24dp,
   R.drawable.ic_exit_to_app_24dp
 )
@@ -167,6 +170,8 @@ fun Drawer(drawerState: DrawerState, vm: PlaybackViewModel = playbackViewModel) 
               R.string.drawer_history -> navController.navigate(RouteHistory)
               // 最近添加
               R.string.drawer_recently_add -> navController.navigate(RouteLastAdded)
+              // B 站音乐导入
+              R.string.bilibili_import -> navController.navigate(RouteBilibiliImport)
               // 设置
               R.string.drawer_setting -> navController.navigate(RouteSetting)
               // 退出

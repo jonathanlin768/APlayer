@@ -1,11 +1,15 @@
 package remix.myplayer.ui.activity
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.gestures.snapTo
 import androidx.compose.runtime.Composable
@@ -14,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
@@ -34,6 +39,7 @@ import remix.myplayer.ui.theme.ProvideAppFontScale
 import remix.myplayer.ui.theme.ThemeController
 import remix.myplayer.util.ThemeUtil
 import remix.myplayer.viewmodel.LibraryViewModel
+import remix.myplayer.viewmodel.BilibiliImportViewModel
 import remix.myplayer.viewmodel.MainViewModel
 import remix.myplayer.viewmodel.PlaybackViewModel
 import remix.myplayer.viewmodel.PlayingScreenValue
@@ -45,15 +51,30 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class ComposeActivity : BaseMusicActivity() {
 
+  private var notificationPermissionRequestStarted = false
+  private var notificationPermissionRequestInFlight = false
+
+  private val notificationPermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      notificationPermissionRequestInFlight = false
+      Timber.v("request notification permission granted: $granted")
+    }
+
   private val libraryViewModel: LibraryViewModel by viewModels()
   private val playbackViewModel: PlaybackViewModel by viewModels()
   private val mainViewModel: MainViewModel by viewModels()
+  private val bilibiliImportViewModel: BilibiliImportViewModel by viewModels()
 
   @Inject
   lateinit var themeController: ThemeController
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+
+    notificationPermissionRequestStarted =
+      savedInstanceState?.getBoolean(STATE_NOTIFICATION_PERMISSION_REQUEST_STARTED) ?: false
+    notificationPermissionRequestInFlight =
+      savedInstanceState?.getBoolean(STATE_NOTIFICATION_PERMISSION_REQUEST_IN_FLIGHT) ?: false
 
     addMusicServiceEventListener(libraryViewModel)
     addMusicServiceEventListener(playbackViewModel)
@@ -93,8 +114,44 @@ class ComposeActivity : BaseMusicActivity() {
     super.onDestroy()
   }
 
+  override fun onSaveInstanceState(outState: Bundle) {
+    outState.putBoolean(
+      STATE_NOTIFICATION_PERMISSION_REQUEST_STARTED,
+      notificationPermissionRequestStarted
+    )
+    outState.putBoolean(
+      STATE_NOTIFICATION_PERMISSION_REQUEST_IN_FLIGHT,
+      notificationPermissionRequestInFlight
+    )
+    super.onSaveInstanceState(outState)
+  }
+
+  override fun onNecessaryPermissionRequestFinished() {
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      ContextCompat.checkSelfPermission(
+        this,
+        Manifest.permission.POST_NOTIFICATIONS
+      ) != PackageManager.PERMISSION_GRANTED &&
+      !notificationPermissionRequestStarted &&
+      !notificationPermissionRequestInFlight
+    ) {
+      notificationPermissionRequestStarted = true
+      notificationPermissionRequestInFlight = true
+      notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+  }
+
   override fun onResume() {
     super.onResume()
+    handleIntent()
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    // singleTop may deliver a share while this activity is already resumed, in which case
+    // onResume is not called again.
+    setIntent(intent)
     handleIntent()
   }
 
@@ -104,6 +161,14 @@ class ComposeActivity : BaseMusicActivity() {
   }
 
   private fun handleIntent() {
+    if (intent?.action == Intent.ACTION_SEND && intent?.type == "text/plain") {
+      intent?.getStringExtra(Intent.EXTRA_TEXT)?.takeIf(String::isNotBlank)?.let {
+        bilibiliImportViewModel.acceptSharedText(it)
+      }
+      // ACTION_SEND is a one-shot event. Clear it before parsing finishes so recreation cannot repeat it.
+      intent = Intent()
+      return
+    }
     intent?.data?.let {
       when (it.scheme) {
         playingScreenDeepLink.scheme -> {
@@ -126,6 +191,13 @@ class ComposeActivity : BaseMusicActivity() {
         }
       }
     }
+  }
+
+  companion object {
+    private const val STATE_NOTIFICATION_PERMISSION_REQUEST_STARTED =
+      "notification_permission_request_started"
+    private const val STATE_NOTIFICATION_PERMISSION_REQUEST_IN_FLIGHT =
+      "notification_permission_request_in_flight"
   }
 }
 

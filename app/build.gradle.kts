@@ -44,6 +44,7 @@ android {
         applicationId = "remix.myplayer"
         minSdk = 21
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         versionCode = 21000
         versionName = "2.1.0.0"
@@ -201,6 +202,8 @@ android {
         schemaDirectory("$projectDir/schemas")
     }
 
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+
     applicationVariants.all {
         val variant = this
         variant.outputs.all {
@@ -234,6 +237,10 @@ baselineProfile {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation("androidx.room:room-testing:2.7.2")
+
     implementation(libs.kotlinx.coroutines)
 //    implementation(libs.kotlinx.serialization)
 
