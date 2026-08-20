@@ -575,6 +575,8 @@
   <string name="bilibili_parse">解析</string>
   <string name="bilibili_download">下载</string>
   <string name="bilibili_downloading">正在下载 B 站音频</string>
+  <string name="bilibili_notification_preparing">正在准备下载…</string>
+  <string name="bilibili_notification_progress">%1$s / %2$s · %3$d%%</string>
   <string name="bilibili_wifi_only">仅 Wi-Fi</string>
   <string name="bilibili_select_collection">选择公开收藏夹</string>
   <string name="bilibili_no_public_collections">该用户没有可访问的公开收藏夹。</string>

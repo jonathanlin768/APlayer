@@ -593,6 +593,8 @@
   <string name="bilibili_parse">Parse</string>
   <string name="bilibili_download">Download</string>
   <string name="bilibili_downloading">Downloading Bilibili audio</string>
+  <string name="bilibili_notification_preparing">Preparing download…</string>
+  <string name="bilibili_notification_progress">%1$s / %2$s · %3$d%%</string>
   <string name="bilibili_wifi_only">Wi-Fi only</string>
   <string name="bilibili_select_collection">Select a public collection</string>
   <string name="bilibili_no_public_collections">No public collections were found for this user.</string>

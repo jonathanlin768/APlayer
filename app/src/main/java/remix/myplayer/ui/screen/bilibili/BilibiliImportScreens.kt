@@ -319,7 +319,8 @@ private fun TaskCard(
       }
       items.forEach { item ->
         val source = sourceMap[item.sourceId]
-        Text("${source?.partTitle ?: item.sourceId}: ${item.state}${item.error?.let { " · $it" }.orEmpty()}")
+        val visibleError = item.error?.takeIf { item.state == BilibiliItemState.FAILED }
+        Text("${source?.partTitle ?: item.sourceId}: ${item.state}${visibleError?.let { " · $it" }.orEmpty()}")
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (items.any { it.state == BilibiliItemState.FAILED }) {

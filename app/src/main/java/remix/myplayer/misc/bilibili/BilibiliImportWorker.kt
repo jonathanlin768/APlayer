@@ -19,7 +19,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
@@ -35,6 +37,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Response
 import remix.myplayer.R
@@ -49,9 +53,11 @@ import remix.myplayer.misc.MediaScanner
 import remix.myplayer.request.bilibili.BilibiliClient
 import timber.log.Timber
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 
 class BilibiliImportWorker(
   private val context: Context,
@@ -70,23 +76,30 @@ class BilibiliImportWorker(
   override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
     val taskId = inputData.getString(KEY_TASK_ID) ?: return@withContext Result.failure()
     val sourceId = inputData.getLong(KEY_SOURCE_ID, -1L)
-    val task = dao.task(taskId) ?: return@withContext Result.success()
-    val item = dao.item(taskId, sourceId) ?: return@withContext Result.success()
-    val source = dao.source(sourceId) ?: return@withContext Result.success()
+    if (sourceId < 0L) return@withContext Result.failure()
+    sourceLocks.getOrPut(sourceId) { Mutex() }.withLock {
+      doWorkLocked(taskId, sourceId)
+    }
+  }
+
+  private suspend fun doWorkLocked(taskId: String, sourceId: Long): Result {
+    val task = dao.task(taskId) ?: return Result.success()
+    val item = dao.item(taskId, sourceId) ?: return Result.success()
+    val source = dao.source(sourceId) ?: return Result.success()
     if (task.state == BilibiliTaskState.CANCELED) {
       markItem(item, BilibiliItemState.CANCELED)
       finishTask(taskId)
-      return@withContext Result.success()
+      return Result.success()
     }
     val network = selectNetwork(task.wifiOnly)
     if (task.wifiOnly && network == null) {
       // Do not rely on WorkManager's UNMETERED constraint: it also requires Android's internet
       // validation probe to pass, which can be blocked even while Bilibili itself is reachable.
-      return@withContext Result.retry()
+      return Result.retry()
     }
     val networkSession = client.newNetworkSession(network)
 
-    try {
+    return try {
       createNotificationChannel()
       setForeground(createForegroundInfo(taskId, source, item.downloadedBytes, item.totalBytes))
       dao.updateTask(task.copy(state = BilibiliTaskState.RUNNING, updatedAt = System.currentTimeMillis()))
@@ -95,14 +108,13 @@ class BilibiliImportWorker(
         progressiveFile(taskId, source.id).delete()
         markItem(item, BilibiliItemState.REUSED)
         finishTask(taskId)
-        return@withContext Result.success()
+        return Result.success()
       }
 
       markItem(item, BilibiliItemState.RESOLVING)
-      val destination = prepareDestination(source)
-      download(taskId, item, source, destination, networkSession)
-      markItem(dao.item(taskId, sourceId) ?: item, BilibiliItemState.FINALIZING)
-      val completed = finalizeDestination(source, destination, networkSession)
+      val completed = downloadWithDestinationRecovery(
+        taskId, item, source, networkSession
+      )
       dao.updateSource(completed)
       val mediaId = existingMediaId(completed) ?: throw IOException("Completed media cannot be verified")
       addToPlaylist(task.playlistId, mediaId)
@@ -125,13 +137,13 @@ class BilibiliImportWorker(
         // platform scheduling limit into a permanent business failure.
         dao.updateItemState(
           taskId, sourceId, BilibiliItemState.QUEUED, current.downloadedBytes,
-          current.totalBytes, current.retryCount, e.localizedMessage, System.currentTimeMillis()
+          current.totalBytes, current.retryCount, null, System.currentTimeMillis()
         )
         Result.retry()
       } else if (runAttemptCount < MAX_RETRIES && isRetryable(e)) {
         dao.updateItemState(
           taskId, sourceId, BilibiliItemState.QUEUED, current.downloadedBytes,
-          current.totalBytes, runAttemptCount + 1, e.localizedMessage, System.currentTimeMillis()
+          current.totalBytes, runAttemptCount + 1, null, System.currentTimeMillis()
         )
         Result.retry()
       } else {
@@ -145,8 +157,46 @@ class BilibiliImportWorker(
       }
     } finally {
       networkSession.close()
-      notificationManager.cancel(NOTIFICATION_ID)
     }
+  }
+
+  private suspend fun downloadWithDestinationRecovery(
+    taskId: String,
+    initialItem: BilibiliImportItem,
+    source: BilibiliSource,
+    networkSession: BilibiliClient.NetworkSession
+  ): BilibiliSource {
+    var currentSource = source
+    for (destinationAttempt in 0..MAX_DESTINATION_RECOVERIES) {
+      val destination = prepareDestination(currentSource)
+      try {
+        download(taskId, initialItem, currentSource, destination, networkSession)
+        markItem(
+          dao.item(taskId, currentSource.id) ?: initialItem,
+          BilibiliItemState.FINALIZING
+        )
+        return finalizeDestination(currentSource, destination, networkSession)
+      } catch (error: FileNotFoundException) {
+        if (destination !is Destination.Media ||
+          destinationAttempt == MAX_DESTINATION_RECOVERIES) throw error
+
+        // A stale pending row can disappear while MediaStore is still finishing its deletion.
+        // Let that cleanup settle before creating a replacement with the same display name.
+        Timber.w("Bilibili MediaStore destination vanished; recreating it")
+        runCatching { context.contentResolver.delete(destination.uri, null, null) }
+        currentSource = currentSource.copy(
+          mediaStoreId = null,
+          contentUri = null,
+          completedAt = null
+        )
+        dao.updateSource(currentSource)
+        val currentItem = dao.item(taskId, currentSource.id) ?: initialItem
+        markItem(currentItem, BilibiliItemState.RESOLVING, 0L, 0L)
+        setForeground(createForegroundInfo(taskId, currentSource, 0L, 0L))
+        delay(DESTINATION_RECREATE_DELAY_MS)
+      }
+    }
+    throw IOException("Unable to create a stable MediaStore destination")
   }
 
   private suspend fun download(
@@ -219,18 +269,22 @@ class BilibiliImportWorker(
           val body = it.body ?: throw IOException("Empty audio response")
           val current = dao.item(taskId, source.id) ?: initialItem
           markItem(current, BilibiliItemState.DOWNLOADING, start, total)
+          setForeground(createForegroundInfo(taskId, source, start, total))
           destination.open(start).use { output ->
             body.byteStream().use { input ->
               val buffer = ByteArray(64 * 1024)
               var downloaded = start
               var lastReported = downloaded
+              var lastReportedAt = SystemClock.elapsedRealtime()
               while (true) {
                 currentCoroutineContext().ensureActive()
                 val count = input.read(buffer)
                 if (count < 0) break
                 output.write(buffer, 0, count)
                 downloaded += count
-                if (downloaded - lastReported >= 512 * 1024) {
+                val now = SystemClock.elapsedRealtime()
+                if (downloaded - lastReported >= NOTIFICATION_PROGRESS_STEP_BYTES &&
+                  now - lastReportedAt >= NOTIFICATION_PROGRESS_INTERVAL_MS) {
                   if (dao.task(taskId)?.state == BilibiliTaskState.CANCELED) {
                     throw UserCanceledException()
                   }
@@ -238,6 +292,7 @@ class BilibiliImportWorker(
                   markItem(latest, BilibiliItemState.DOWNLOADING, downloaded, total)
                   setForeground(createForegroundInfo(taskId, source, downloaded, total))
                   lastReported = downloaded
+                  lastReportedAt = now
                 }
               }
               output.flush()
@@ -246,6 +301,7 @@ class BilibiliImportWorker(
               }
               val latest = dao.item(taskId, source.id) ?: initialItem
               markItem(latest, BilibiliItemState.DOWNLOADING, downloaded, total)
+              setForeground(createForegroundInfo(taskId, source, downloaded, total))
             }
           }
           return
@@ -326,19 +382,23 @@ class BilibiliImportWorker(
           val body = it.body ?: throw IOException("Empty progressive response")
           val latest = dao.item(taskId, source.id) ?: initialItem
           markItem(latest, BilibiliItemState.DOWNLOADING, start, total)
+          setForeground(createForegroundInfo(taskId, source, start, total))
           FileOutputStream(temporary, append).use { output ->
             if (append) output.channel.position(start)
             body.byteStream().use { input ->
               val buffer = ByteArray(64 * 1024)
               var downloaded = start
               var lastReported = downloaded
+              var lastReportedAt = SystemClock.elapsedRealtime()
               while (true) {
                 currentCoroutineContext().ensureActive()
                 val count = input.read(buffer)
                 if (count < 0) break
                 output.write(buffer, 0, count)
                 downloaded += count
-                if (downloaded - lastReported >= 512 * 1024) {
+                val now = SystemClock.elapsedRealtime()
+                if (downloaded - lastReported >= NOTIFICATION_PROGRESS_STEP_BYTES &&
+                  now - lastReportedAt >= NOTIFICATION_PROGRESS_INTERVAL_MS) {
                   if (dao.task(taskId)?.state == BilibiliTaskState.CANCELED) {
                     throw UserCanceledException()
                   }
@@ -346,6 +406,7 @@ class BilibiliImportWorker(
                   markItem(progress, BilibiliItemState.DOWNLOADING, downloaded, total)
                   setForeground(createForegroundInfo(taskId, source, downloaded, total))
                   lastReported = downloaded
+                  lastReportedAt = now
                 }
               }
               output.flush()
@@ -357,6 +418,7 @@ class BilibiliImportWorker(
               }
               val progress = dao.item(taskId, source.id) ?: initialItem
               markItem(progress, BilibiliItemState.DOWNLOADING, downloaded, total)
+              setForeground(createForegroundInfo(taskId, source, downloaded, total))
             }
           }
         }
@@ -593,9 +655,19 @@ class BilibiliImportWorker(
     dao.updateTask(task.copy(state = state, updatedAt = System.currentTimeMillis()))
   }
 
-  private fun cleanupPartial(source: BilibiliSource, taskId: String) {
-    source.contentUri?.toUri()?.let { runCatching { context.contentResolver.delete(it, null, null) } }
-    source.filePath?.let(::File)?.takeIf { it.name.endsWith(".part") }?.delete()
+  private suspend fun cleanupPartial(source: BilibiliSource, taskId: String) {
+    // Read the latest row while holding the per-source lock. A canceled, stale Worker must never
+    // delete a replacement destination created by a newer attempt for the same source.
+    val latest = dao.source(source.id)
+    if (latest != null && latest.completedAt == null) {
+      latest.contentUri?.toUri()?.let {
+        runCatching { context.contentResolver.delete(it, null, null) }
+      }
+      latest.filePath?.let(::File)?.takeIf { it.name.endsWith(".part") }?.delete()
+      dao.updateSource(
+        latest.copy(mediaStoreId = null, contentUri = null, filePath = null, completedAt = null)
+      )
+    }
     runCatching { progressiveFile(taskId, source.id).delete() }
   }
 
@@ -652,15 +724,36 @@ class BilibiliImportWorker(
       cancel,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    val max = total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    val progress = downloaded.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    val percentage = if (total > 0L) {
+      ((downloaded.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+    } else 0
+    val progressText = if (total > 0L) {
+      context.getString(
+        R.string.bilibili_notification_progress,
+        Formatter.formatShortFileSize(context, downloaded.coerceAtLeast(0L)),
+        Formatter.formatShortFileSize(context, total),
+        percentage
+      )
+    } else {
+      context.getString(R.string.bilibili_notification_preparing)
+    }
+    val notificationTitle = if (source.partTitle == source.videoTitle) {
+      source.partTitle
+    } else {
+      "${source.partTitle} · ${source.videoTitle}"
+    }
     val notification = NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(R.drawable.icon_notifbar)
-      .setContentTitle(context.getString(R.string.bilibili_downloading))
-      .setContentText(source.partTitle)
+      .setContentTitle(notificationTitle)
+      .setContentText(progressText)
+      .setSubText(context.getString(R.string.bilibili_import))
+      .setStyle(
+        NotificationCompat.BigTextStyle().bigText("$progressText\n${source.videoTitle}")
+      )
+      .setCategory(NotificationCompat.CATEGORY_PROGRESS)
       .setOnlyAlertOnce(true)
       .setOngoing(true)
-      .setProgress(max, progress, total <= 0)
+      .setProgress(100, percentage, total <= 0L)
       .addAction(R.drawable.ic_delete_black_24dp, context.getString(R.string.cancel), pending)
       .build()
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -674,7 +767,10 @@ class BilibiliImportWorker(
     fun open(offset: Long): FileOutputStream
 
     data class Media(val context: Context, val uri: Uri) : Destination {
-      override fun length(): Long = context.contentResolver.openFileDescriptor(uri, "r")
+      // A newly inserted MediaStore row does not always have a backing file until its first
+      // writable open. Using "r" here can therefore report a misleading ENOENT before download
+      // has even started; "rw" materializes the file and still lets us inspect its resume size.
+      override fun length(): Long = context.contentResolver.openFileDescriptor(uri, "rw")
         ?.use { it.statSize.coerceAtLeast(0) } ?: 0L
       override fun truncate() {
         context.contentResolver.openFileDescriptor(uri, "rwt")?.close()
@@ -715,13 +811,18 @@ class BilibiliImportWorker(
     private const val CHANNEL_ID = "bilibili_import"
     private const val NOTIFICATION_ID = 23
     private const val MAX_RETRIES = 3
+    private const val MAX_DESTINATION_RECOVERIES = 3
+    private const val DESTINATION_RECREATE_DELAY_MS = 250L
     // One refresh satisfies the signed-URL retry contract. More refreshes repeatedly return the
     // same forbidden route family and only delay the independently signed fallback.
     private const val MAX_CDN_RESOLVES = 2
     private const val MAX_PROGRESSIVE_RESOLVES = 3
     private const val CDN_REFRESH_DELAY_MS = 1_000L
     private const val DEFAULT_MUX_BUFFER_BYTES = 512 * 1024
+    private const val NOTIFICATION_PROGRESS_STEP_BYTES = 256 * 1024L
+    private const val NOTIFICATION_PROGRESS_INTERVAL_MS = 500L
     private const val RELATIVE_DIR = "Music/APlayer/Bilibili"
+    private val sourceLocks = ConcurrentHashMap<Long, Mutex>()
     private val ACTIVE_STATES = setOf(
       BilibiliItemState.QUEUED,
       BilibiliItemState.RESOLVING,
