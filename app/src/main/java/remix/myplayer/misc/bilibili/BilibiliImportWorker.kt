@@ -48,6 +48,7 @@ import remix.myplayer.data.db.room.entity.BilibiliImportItem
 import remix.myplayer.data.db.room.entity.BilibiliItemState
 import remix.myplayer.data.db.room.entity.BilibiliSource
 import remix.myplayer.data.db.room.entity.BilibiliTaskState
+import remix.myplayer.data.model.bilibili.BilibiliException
 import remix.myplayer.helper.AudioTagFile
 import remix.myplayer.misc.MediaScanner
 import remix.myplayer.request.bilibili.BilibiliClient
@@ -206,7 +207,7 @@ class BilibiliImportWorker(
     destination: Destination,
     networkSession: BilibiliClient.NetworkSession
   ) {
-    var lastError: IOException? = null
+    var lastError: Exception? = null
     resolveLoop@ for (resolveAttempt in 0 until MAX_CDN_RESOLVES) {
       if (resolveAttempt > 0) {
         networkSession.discardConnections()
@@ -231,6 +232,12 @@ class BilibiliImportWorker(
         val offset = destination.length()
         val response = try {
           networkSession.executeDownload(candidate.url, source.bvid, offset)
+        } catch (error: BilibiliException) {
+          // A newly introduced or malformed CDN host must not prevent an allowed backup URL
+          // from being tried. downloadRequest still enforces the host allowlist.
+          Timber.w(error, "Skipping rejected Bilibili CDN URL")
+          lastError = error
+          continue
         } catch (error: IOException) {
           lastError = error
           continue
@@ -323,7 +330,7 @@ class BilibiliImportWorker(
     networkSession: BilibiliClient.NetworkSession
   ) {
     val temporary = progressiveFile(taskId, source.id)
-    var lastError: IOException? = null
+    var lastError: Exception? = null
     progressiveResolveLoop@ for (resolveAttempt in 0 until MAX_PROGRESSIVE_RESOLVES) {
       if (resolveAttempt > 0) {
         networkSession.discardConnections()
@@ -345,6 +352,10 @@ class BilibiliImportWorker(
         val offset = temporary.length()
         val response = try {
           networkSession.executeDownload(url, source.bvid, offset)
+        } catch (error: BilibiliException) {
+          Timber.w(error, "Skipping rejected Bilibili progressive CDN URL")
+          lastError = error
+          continue
         } catch (error: IOException) {
           lastError = error
           continue

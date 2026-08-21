@@ -71,6 +71,10 @@ class BilibiliInputParserTest {
       "https://edge.mcdn.bilivideo.cn/audio.m4s",
       "BV1xx411c7mD"
     )
+    BilibiliClient().downloadRequest(
+      "https://upos-hz-mirrorakam.akamaized.net/audio.m4s",
+      "BV1xx411c7mD"
+    )
   }
 
   @Test
@@ -80,6 +84,9 @@ class BilibiliInputParserTest {
     }
     assertThrows(Exception::class.java) {
       BilibiliClient().downloadRequest("https://evil.example/audio.m4s", "BV1xx411c7mD")
+    }
+    assertThrows(Exception::class.java) {
+      BilibiliClient().downloadRequest("https://evil.akamaized.net/audio.m4s", "BV1xx411c7mD")
     }
   }
 }

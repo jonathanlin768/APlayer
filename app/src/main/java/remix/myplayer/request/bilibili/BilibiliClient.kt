@@ -375,7 +375,8 @@ class BilibiliClient @Inject constructor() : BilibiliRepository {
 
   private fun isAllowedCdnHost(host: String): Boolean =
     host == "bilivideo.com" || host.endsWith(".bilivideo.com") ||
-      host == "bilivideo.cn" || host.endsWith(".bilivideo.cn")
+      host == "bilivideo.cn" || host.endsWith(".bilivideo.cn") ||
+      host == "upos-hz-mirrorakam.akamaized.net"
 
   companion object {
     private const val MAX_COVER_BYTES = 5 * 1024 * 1024
