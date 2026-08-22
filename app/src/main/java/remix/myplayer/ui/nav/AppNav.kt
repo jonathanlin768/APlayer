@@ -60,6 +60,9 @@ import remix.myplayer.ui.screen.bilibili.BilibiliCollectionScreen
 import remix.myplayer.ui.screen.bilibili.BilibiliImportHomeScreen
 import remix.myplayer.ui.screen.bilibili.BilibiliSingleScreen
 import remix.myplayer.ui.screen.bilibili.BilibiliTasksScreen
+import remix.myplayer.ui.screen.douyin.DouyinImportHomeScreen
+import remix.myplayer.ui.screen.douyin.DouyinSingleScreen
+import remix.myplayer.ui.screen.douyin.DouyinTasksScreen
 import remix.myplayer.ui.screen.setting.SettingDetailScreen
 import remix.myplayer.ui.screen.setting.SettingScreen
 import remix.myplayer.ui.screen.setting.ReplayGainSettingScreen
@@ -69,6 +72,7 @@ import remix.myplayer.util.Constants
 import remix.myplayer.viewmodel.libraryViewModel
 import remix.myplayer.viewmodel.ShareDestination
 import remix.myplayer.viewmodel.bilibiliImportViewModel
+import remix.myplayer.viewmodel.douyinImportViewModel
 import java.io.File
 import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
@@ -92,6 +96,9 @@ const val RouteBilibiliImport = "bilibili_import"
 const val RouteBilibiliSingle = "bilibili_single"
 const val RouteBilibiliCollection = "bilibili_collection"
 const val RouteBilibiliTasks = "bilibili_tasks"
+const val RouteDouyinImport = "douyin_import"
+const val RouteDouyinSingle = "douyin_single"
+const val RouteDouyinTasks = "douyin_tasks"
 
 // 存在目标页 NavBackStackEntry.savedStateHandle 里的标志，
 // 标记该页是从播放页浮窗跳转过来的，退出时需要恢复浮窗
@@ -104,6 +111,7 @@ fun AppNav() {
   val snackBarHostState = remember { SnackbarHostState() }
   val navController = LocalNavController.current
   val bilibiliVM = bilibiliImportViewModel
+  val douyinVM = douyinImportViewModel
   LaunchedEffect(bilibiliVM) {
     bilibiliVM.shareDestination.collect { destination ->
       navController.navigate(
@@ -112,6 +120,11 @@ fun AppNav() {
           ShareDestination.COLLECTION -> RouteBilibiliCollection
         }
       ) { launchSingleTop = true }
+    }
+  }
+  LaunchedEffect(douyinVM) {
+    douyinVM.openSharedVideo.collect {
+      navController.navigate(RouteDouyinSingle) { launchSingleTop = true }
     }
   }
   ProvideSnackBarHostState(snackBarHostState) {
@@ -293,6 +306,18 @@ fun AppNav() {
 
             normalAnimatedScreen(RouteBilibiliTasks) {
               BilibiliTasksScreen()
+            }
+
+            normalAnimatedScreen(RouteDouyinImport) {
+              DouyinImportHomeScreen()
+            }
+
+            normalAnimatedScreen(RouteDouyinSingle) {
+              DouyinSingleScreen()
+            }
+
+            normalAnimatedScreen(RouteDouyinTasks) {
+              DouyinTasksScreen()
             }
           }
         }

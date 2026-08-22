@@ -40,6 +40,7 @@ import remix.myplayer.ui.theme.ThemeController
 import remix.myplayer.util.ThemeUtil
 import remix.myplayer.viewmodel.LibraryViewModel
 import remix.myplayer.viewmodel.BilibiliImportViewModel
+import remix.myplayer.viewmodel.DouyinImportViewModel
 import remix.myplayer.viewmodel.MainViewModel
 import remix.myplayer.viewmodel.PlaybackViewModel
 import remix.myplayer.viewmodel.PlayingScreenValue
@@ -64,6 +65,7 @@ class ComposeActivity : BaseMusicActivity() {
   private val playbackViewModel: PlaybackViewModel by viewModels()
   private val mainViewModel: MainViewModel by viewModels()
   private val bilibiliImportViewModel: BilibiliImportViewModel by viewModels()
+  private val douyinImportViewModel: DouyinImportViewModel by viewModels()
 
   @Inject
   lateinit var themeController: ThemeController
@@ -163,7 +165,11 @@ class ComposeActivity : BaseMusicActivity() {
   private fun handleIntent() {
     if (intent?.action == Intent.ACTION_SEND && intent?.type == "text/plain") {
       intent?.getStringExtra(Intent.EXTRA_TEXT)?.takeIf(String::isNotBlank)?.let {
-        bilibiliImportViewModel.acceptSharedText(it)
+        if (DOUYIN_SHARE_HOST.containsMatchIn(it)) {
+          douyinImportViewModel.acceptSharedText(it)
+        } else {
+          bilibiliImportViewModel.acceptSharedText(it)
+        }
       }
       // ACTION_SEND is a one-shot event. Clear it before parsing finishes so recreation cannot repeat it.
       intent = Intent()
@@ -198,6 +204,8 @@ class ComposeActivity : BaseMusicActivity() {
       "notification_permission_request_started"
     private const val STATE_NOTIFICATION_PERMISSION_REQUEST_IN_FLIGHT =
       "notification_permission_request_in_flight"
+    private val DOUYIN_SHARE_HOST =
+      Regex("(?:v\\.douyin\\.com|(?:www\\.)?douyin\\.com|(?:www|m)\\.iesdouyin\\.com)", RegexOption.IGNORE_CASE)
   }
 }
 

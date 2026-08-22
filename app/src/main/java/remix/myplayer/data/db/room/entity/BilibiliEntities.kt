@@ -4,69 +4,9 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 
-@Entity(
-  tableName = "BilibiliSource",
-  indices = [Index(value = ["bvid", "cid"], unique = true)]
-)
-data class BilibiliSource(
-  @androidx.room.PrimaryKey(autoGenerate = true) val id: Long = 0,
-  val bvid: String,
-  val cid: Long,
-  val page: Int,
-  val videoTitle: String,
-  val partTitle: String,
-  val uploader: String,
-  val coverUrl: String,
-  val durationSeconds: Long,
-  val mediaStoreId: Long? = null,
-  val contentUri: String? = null,
-  val filePath: String? = null,
-  val completedAt: Long? = null
-)
-
-@Entity(tableName = "BilibiliImportTask")
-data class BilibiliImportTask(
-  @androidx.room.PrimaryKey val id: String,
-  val playlistId: Long,
-  val playlistName: String,
-  val sourceType: String,
-  val favoriteId: Long? = null,
-  val wifiOnly: Boolean,
-  val state: String,
-  val createdAt: Long,
-  val updatedAt: Long
-)
-
-@Entity(
-  tableName = "BilibiliImportItem",
-  primaryKeys = ["taskId", "sourceId"],
-  foreignKeys = [
-    ForeignKey(
-      entity = BilibiliImportTask::class,
-      parentColumns = ["id"],
-      childColumns = ["taskId"],
-      onDelete = ForeignKey.CASCADE
-    ),
-    ForeignKey(
-      entity = BilibiliSource::class,
-      parentColumns = ["id"],
-      childColumns = ["sourceId"]
-    )
-  ],
-  indices = [Index("taskId"), Index("sourceId")]
-)
-data class BilibiliImportItem(
-  val taskId: String,
-  val sourceId: Long,
-  val workId: String? = null,
-  val state: String,
-  val downloadedBytes: Long = 0,
-  val totalBytes: Long = 0,
-  val retryCount: Int = 0,
-  val error: String? = null,
-  val createdAt: Long,
-  val updatedAt: Long
-)
+typealias BilibiliSource = ExternalImportSource
+typealias BilibiliImportTask = ExternalImportTask
+typealias BilibiliImportItem = ExternalImportItem
 
 @Entity(
   tableName = "BilibiliCollectionLink",
@@ -89,20 +29,20 @@ data class BilibiliCollectionLink(
 )
 
 object BilibiliTaskState {
-  const val QUEUED = "queued"
-  const val RUNNING = "running"
-  const val COMPLETED = "completed"
-  const val PARTIAL = "partial"
-  const val CANCELED = "canceled"
+  const val QUEUED = ExternalTaskState.QUEUED
+  const val RUNNING = ExternalTaskState.RUNNING
+  const val COMPLETED = ExternalTaskState.COMPLETED
+  const val PARTIAL = ExternalTaskState.PARTIAL
+  const val CANCELED = ExternalTaskState.CANCELED
 }
 
 object BilibiliItemState {
-  const val QUEUED = "queued"
-  const val RESOLVING = "resolving"
-  const val DOWNLOADING = "downloading"
-  const val FINALIZING = "finalizing"
-  const val COMPLETED = "completed"
-  const val REUSED = "reused"
-  const val FAILED = "failed"
-  const val CANCELED = "canceled"
+  const val QUEUED = ExternalItemState.QUEUED
+  const val RESOLVING = ExternalItemState.RESOLVING
+  const val DOWNLOADING = ExternalItemState.DOWNLOADING
+  const val FINALIZING = ExternalItemState.TAGGING
+  const val COMPLETED = ExternalItemState.COMPLETED
+  const val REUSED = ExternalItemState.REUSED
+  const val FAILED = ExternalItemState.FAILED
+  const val CANCELED = ExternalItemState.CANCELED
 }

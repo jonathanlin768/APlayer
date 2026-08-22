@@ -34,6 +34,9 @@ val LocalPlaybackViewModel = compositionLocalOf<PlaybackViewModel> {
 val LocalBilibiliImportViewModel = compositionLocalOf<BilibiliImportViewModel> {
   error("BilibiliImportViewModel not provided")
 }
+val LocalDouyinImportViewModel = compositionLocalOf<DouyinImportViewModel> {
+  error("DouyinImportViewModel not provided")
+}
 
 
 @Composable
@@ -47,7 +50,8 @@ fun ProvideViewModels(content: @Composable () -> Unit) {
     LocalWebDavViewModel provides activityViewModel(),
     LocalSmbViewModel provides activityViewModel(),
     LocalPlaybackViewModel provides activityViewModel(),
-    LocalBilibiliImportViewModel provides activityViewModel()
+    LocalBilibiliImportViewModel provides activityViewModel(),
+    LocalDouyinImportViewModel provides activityViewModel()
   ) {
     content()
   }
@@ -97,3 +101,8 @@ val bilibiliImportViewModel: BilibiliImportViewModel
   @Composable
   @ReadOnlyComposable
   get() = LocalBilibiliImportViewModel.current
+
+val douyinImportViewModel: DouyinImportViewModel
+  @Composable
+  @ReadOnlyComposable
+  get() = LocalDouyinImportViewModel.current

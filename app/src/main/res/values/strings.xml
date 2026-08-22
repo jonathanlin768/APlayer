@@ -610,4 +610,21 @@
   <string name="bilibili_public_notice">Only public content you have the right to save is supported.</string>
   <string name="bilibili_no_selection">Select at least one part</string>
   <string name="bilibili_error">Bilibili import failed: %1$s</string>
+  <string name="external_import">External media import</string>
+  <string name="douyin_import">Import From Douyin Videos</string>
+  <string name="douyin_import_single">Import From One Video</string>
+  <string name="douyin_import_tasks">Import tasks</string>
+  <string name="douyin_experimental_notice">Experimental: Douyin may change its public page at any time, so parsing can temporarily stop working.</string>
+  <string name="douyin_rights_notice">Only public, free, ordinary videos that you have the right to save are supported. Login, private, paid, image, live, and protected content are rejected.</string>
+  <string name="douyin_input_hint">Paste one Douyin link or its complete share text</string>
+  <string name="douyin_parse">Parse</string>
+  <string name="douyin_resolving">Resolving in an isolated anonymous page…</string>
+  <string name="douyin_author">Author: %1$s</string>
+  <string name="douyin_duration">Duration: %1$s</string>
+  <string name="douyin_wifi_only">Wi-Fi only</string>
+  <string name="douyin_download">Download</string>
+  <string name="douyin_empty_tasks">No Douyin import tasks</string>
+  <string name="douyin_clear_history">Clear completed history</string>
+  <string name="douyin_retry_failed">Retry failed</string>
+  <string name="douyin_cancel_task">Cancel task</string>
 </resources>

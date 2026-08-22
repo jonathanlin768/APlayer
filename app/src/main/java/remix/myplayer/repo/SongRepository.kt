@@ -18,6 +18,7 @@ import remix.myplayer.data.model.audio.Song
 import remix.myplayer.data.prefs.SettingPrefs
 import remix.myplayer.helper.ItemsSorter
 import remix.myplayer.helper.SortOrder
+import remix.myplayer.util.PermissionUtil
 import remix.myplayer.util.ext.checkWorkerThread
 import timber.log.Timber
 import java.util.Calendar
@@ -128,6 +129,43 @@ class SongRepoImpl @Inject constructor(
   override fun song(id: Long) =
     getSongs(Audio.Media._ID + "=?", arrayOf(id.toString() + ""), null).firstOrNull()
 
+  /**
+   * Checks whether playlist entries still exist without applying the user's library filters.
+   * A null result means MediaStore could not be queried, so callers must preserve the entries.
+   */
+  private fun existingAudioIds(ids: List<Long>): Set<Long>? {
+    if (ids.isEmpty()) return emptySet()
+    if (!PermissionUtil.hasNecessaryPermission()) {
+      Timber.w("Media permission unavailable; preserving playlist entries")
+      return null
+    }
+    val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+    } else {
+      Audio.Media.EXTERNAL_CONTENT_URI
+    }
+    return try {
+      context.contentResolver.query(
+        uri,
+        arrayOf(Audio.Media._ID),
+        makeInStrQuery(ids),
+        null,
+        null
+      )?.use { cursor ->
+        val idColumn = cursor.getColumnIndexOrThrow(Audio.Media._ID)
+        buildSet {
+          while (cursor.moveToNext()) add(cursor.getLong(idColumn))
+        }
+      }
+    } catch (error: SecurityException) {
+      Timber.w(error, "Media permission unavailable; preserving playlist entries")
+      null
+    } catch (error: RuntimeException) {
+      Timber.w(error, "Unable to verify MediaStore entries; preserving playlist entries")
+      null
+    }
+  }
+
   override suspend fun getSongsByModels(models: List<APlayerModel>): List<Song> {
     checkWorkerThread()
     val result = arrayListOf<Song>()
@@ -173,27 +211,30 @@ class SongRepoImpl @Inject constructor(
           val customSort = playListSortOrder == SortOrder.PLAYLIST_SONG_CUSTOM
           val ids = it.audioIds.toList()
 
-          val songs = getSongs(
-            makeInStrQuery(ids),
-            null,
-            if (customSort) null else playListSortOrder
-          )
+          val songs = if (ids.isEmpty()) {
+            emptyList()
+          } else {
+            getSongs(
+              makeInStrQuery(ids),
+              null,
+              if (customSort) null else playListSortOrder
+            )
+          }
 
           val tempArray: Array<Song> = Array(ids.size) { Song.EMPTY_SONG }
           songs.forEachIndexed { index, song ->
             tempArray[if (customSort) ids.indexOf(song.id) else index] = song
           }
 
-          // remove no longer exist
+          // Library filters can intentionally hide valid playlist entries. Only remove an ID
+          // after a second, unfiltered MediaStore query explicitly confirms that it is gone.
           if (songs.size < ids.size) {
-            val deleteIds = ArrayList<Long>()
-            val existIds = songs.map { it.id }
-
-            for (audioId in ids) {
-              if (!existIds.contains(audioId)) {
-                deleteIds.add(audioId)
-              }
-            }
+            val visibleIds = songs.mapTo(hashSetOf()) { song -> song.id }
+            val hiddenOrMissingIds = ids.filterNot(visibleIds::contains)
+            val deleteIds = confirmedMissingAudioIds(
+              hiddenOrMissingIds,
+              existingAudioIds(hiddenOrMissingIds)
+            )
 
             if (deleteIds.isNotEmpty()) {
               it.audioIds.removeAll(deleteIds)
@@ -238,4 +279,13 @@ class SongRepoImpl @Inject constructor(
       null
     )
   }
+}
+
+internal fun confirmedMissingAudioIds(
+  candidateIds: List<Long>,
+  existingIds: Set<Long>?
+): List<Long> = if (existingIds == null) {
+  emptyList()
+} else {
+  candidateIds.filterNot(existingIds::contains)
 }

@@ -79,4 +79,33 @@ internal object DbMigrations {
       db.execSQL("CREATE INDEX IF NOT EXISTS `index_BilibiliCollectionLink_playlistId` ON `BilibiliCollectionLink` (`playlistId`)")
     }
   }
+
+  val migration8to9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+      db.execSQL("CREATE TABLE IF NOT EXISTS `ExternalImportSource` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `platform` TEXT NOT NULL, `remoteItemId` TEXT NOT NULL, `remotePartId` TEXT NOT NULL, `variant` TEXT NOT NULL, `canonicalUrl` TEXT NOT NULL, `title` TEXT NOT NULL, `album` TEXT NOT NULL, `artist` TEXT NOT NULL, `artworkUrl` TEXT, `artworkCachePath` TEXT, `durationSeconds` INTEGER NOT NULL, `trackNumber` INTEGER NOT NULL, `mediaStoreId` INTEGER, `contentUri` TEXT, `filePath` TEXT, `completedAt` INTEGER)")
+      db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ExternalImportSource_platform_remoteItemId_remotePartId_variant` ON `ExternalImportSource` (`platform`, `remoteItemId`, `remotePartId`, `variant`)")
+      db.execSQL("CREATE TABLE IF NOT EXISTS `ExternalImportTask` (`id` TEXT NOT NULL, `platform` TEXT NOT NULL, `playlistId` INTEGER NOT NULL, `playlistName` TEXT NOT NULL, `sourceType` TEXT NOT NULL, `remoteCollectionId` TEXT, `wifiOnly` INTEGER NOT NULL, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+      db.execSQL("CREATE INDEX IF NOT EXISTS `index_ExternalImportTask_platform` ON `ExternalImportTask` (`platform`)")
+      db.execSQL("CREATE TABLE IF NOT EXISTS `ExternalImportItem` (`taskId` TEXT NOT NULL, `sourceId` INTEGER NOT NULL, `workId` TEXT, `state` TEXT NOT NULL, `downloadedBytes` INTEGER NOT NULL, `totalBytes` INTEGER NOT NULL, `retryCount` INTEGER NOT NULL, `failureCode` TEXT, `error` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`taskId`, `sourceId`), FOREIGN KEY(`taskId`) REFERENCES `ExternalImportTask`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`sourceId`) REFERENCES `ExternalImportSource`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION)")
+      db.execSQL("CREATE INDEX IF NOT EXISTS `index_ExternalImportItem_taskId` ON `ExternalImportItem` (`taskId`)")
+      db.execSQL("CREATE INDEX IF NOT EXISTS `index_ExternalImportItem_sourceId` ON `ExternalImportItem` (`sourceId`)")
+
+      db.execSQL(
+        """INSERT INTO `ExternalImportSource` (`id`, `platform`, `remoteItemId`, `remotePartId`, `variant`, `canonicalUrl`, `title`, `album`, `artist`, `artworkUrl`, `artworkCachePath`, `durationSeconds`, `trackNumber`, `mediaStoreId`, `contentUri`, `filePath`, `completedAt`)
+          SELECT `id`, 'bilibili', `bvid`, CAST(`cid` AS TEXT), 'full_audio', 'https://www.bilibili.com/video/' || `bvid` || '/?p=' || `page`, `partTitle`, `videoTitle`, `uploader`, `coverUrl`, NULL, `durationSeconds`, `page`, `mediaStoreId`, `contentUri`, `filePath`, `completedAt` FROM `BilibiliSource`"""
+      )
+      db.execSQL(
+        """INSERT INTO `ExternalImportTask` (`id`, `platform`, `playlistId`, `playlistName`, `sourceType`, `remoteCollectionId`, `wifiOnly`, `state`, `createdAt`, `updatedAt`)
+          SELECT `id`, 'bilibili', `playlistId`, `playlistName`, `sourceType`, CASE WHEN `favoriteId` IS NULL THEN NULL ELSE CAST(`favoriteId` AS TEXT) END, `wifiOnly`, CASE WHEN `state` = 'running' THEN 'queued' ELSE `state` END, `createdAt`, `updatedAt` FROM `BilibiliImportTask`"""
+      )
+      db.execSQL(
+        """INSERT INTO `ExternalImportItem` (`taskId`, `sourceId`, `workId`, `state`, `downloadedBytes`, `totalBytes`, `retryCount`, `failureCode`, `error`, `createdAt`, `updatedAt`)
+          SELECT `taskId`, `sourceId`, CASE WHEN `state` IN ('queued', 'resolving', 'downloading', 'finalizing') THEN NULL ELSE `workId` END, CASE WHEN `state` IN ('resolving', 'downloading', 'finalizing') THEN 'queued' ELSE `state` END, `downloadedBytes`, `totalBytes`, `retryCount`, NULL, `error`, `createdAt`, `updatedAt` FROM `BilibiliImportItem`"""
+      )
+
+      db.execSQL("DROP TABLE `BilibiliImportItem`")
+      db.execSQL("DROP TABLE `BilibiliImportTask`")
+      db.execSQL("DROP TABLE `BilibiliSource`")
+    }
+  }
 }

@@ -109,6 +109,9 @@
     <receiver
       android:name=".misc.bilibili.BilibiliCancelReceiver"
       android:exported="false" />
+    <receiver
+      android:name=".misc.external.ExternalImportCancelReceiver"
+      android:exported="false" />
 
     <!-- 锁屏页 -->
     <activity

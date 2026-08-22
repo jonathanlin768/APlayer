@@ -592,4 +592,21 @@
   <string name="bilibili_public_notice">仅支持你有权保存的公开内容。</string>
   <string name="bilibili_no_selection">请至少选择一个分 P</string>
   <string name="bilibili_error">B 站导入失败：%1$s</string>
+  <string name="external_import">外部媒体导入</string>
+  <string name="douyin_import">从抖音视频导入音乐</string>
+  <string name="douyin_import_single">导入单个视频</string>
+  <string name="douyin_import_tasks">导入任务</string>
+  <string name="douyin_experimental_notice">实验性功能：抖音可能随时调整公开页面，解析能力可能暂时失效。</string>
+  <string name="douyin_rights_notice">仅支持你有权保存的公开、免费、普通视频；登录、私密、付费、图文、直播和受保护内容会被拒绝。</string>
+  <string name="douyin_input_hint">粘贴一个抖音链接或完整分享文案</string>
+  <string name="douyin_parse">解析</string>
+  <string name="douyin_resolving">正在隔离的匿名页面中解析…</string>
+  <string name="douyin_author">作者：%1$s</string>
+  <string name="douyin_duration">时长：%1$s</string>
+  <string name="douyin_wifi_only">仅 Wi-Fi</string>
+  <string name="douyin_download">下载</string>
+  <string name="douyin_empty_tasks">暂无抖音导入任务</string>
+  <string name="douyin_clear_history">清理已结束任务</string>
+  <string name="douyin_retry_failed">重试失败项</string>
+  <string name="douyin_cancel_task">取消任务</string>
 </resources>

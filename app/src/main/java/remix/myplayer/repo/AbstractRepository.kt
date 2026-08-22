@@ -14,8 +14,7 @@ abstract class AbstractRepository(private val settingPrefs: SettingPrefs) {
     get() {
       val deleteIds = settingPrefs.deleteIds
       val blacklist = settingPrefs.blacklist
-      val baseSelection = " _data != '' AND (" + Audio.Media.SIZE + " > " +
-          settingPrefs.scanSize + " OR _data LIKE '%/Music/APlayer/Bilibili/%')"
+      val baseSelection = buildBaseMediaSelection(settingPrefs.scanSize)
       if (deleteIds.isEmpty() && blacklist.isEmpty()) {
         return baseSelection
       }
@@ -142,3 +141,8 @@ abstract class AbstractRepository(private val settingPrefs: SettingPrefs) {
     }
   }
 }
+
+internal fun buildBaseMediaSelection(scanSize: Int): String =
+  " _data != '' AND (" + Audio.Media.SIZE + " > " + scanSize +
+      " OR _data LIKE '%/Music/APlayer/Bilibili/%'" +
+      " OR _data LIKE '%/Music/APlayer/Douyin/%')"

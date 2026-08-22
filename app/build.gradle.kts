@@ -239,6 +239,7 @@ baselineProfile {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.runner)
     androidTestImplementation("androidx.room:room-testing:2.7.2")
 
     implementation(libs.kotlinx.coroutines)
@@ -298,6 +299,7 @@ dependencies {
     implementation(libs.reorderable)
     implementation(libs.kotlinx.serialization)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.webkit)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)

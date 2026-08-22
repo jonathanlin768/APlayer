@@ -13,7 +13,8 @@ import remix.myplayer.data.db.DbMigrations.migration4to5
 import remix.myplayer.data.db.DbMigrations.migration5to6
 import remix.myplayer.data.db.DbMigrations.migration6to7
 import remix.myplayer.data.db.DbMigrations.migration7to8
-import remix.myplayer.data.db.room.dao.BilibiliDao
+import remix.myplayer.data.db.DbMigrations.migration8to9
+import remix.myplayer.data.db.room.dao.ExternalImportDao
 import remix.myplayer.data.db.room.dao.HistoryDao
 import remix.myplayer.data.db.room.dao.MetaDataCacheDao
 import remix.myplayer.data.db.room.dao.PlayListDao
@@ -22,9 +23,9 @@ import remix.myplayer.data.db.room.dao.SmbDao
 import remix.myplayer.data.db.room.dao.WebDavDao
 import remix.myplayer.data.db.room.entity.History
 import remix.myplayer.data.db.room.entity.BilibiliCollectionLink
-import remix.myplayer.data.db.room.entity.BilibiliImportItem
-import remix.myplayer.data.db.room.entity.BilibiliImportTask
-import remix.myplayer.data.db.room.entity.BilibiliSource
+import remix.myplayer.data.db.room.entity.ExternalImportItem
+import remix.myplayer.data.db.room.entity.ExternalImportSource
+import remix.myplayer.data.db.room.entity.ExternalImportTask
 import remix.myplayer.data.db.room.entity.MetaDataCache
 import remix.myplayer.data.db.room.entity.PlayList
 import remix.myplayer.data.db.room.entity.PlayQueue
@@ -46,9 +47,9 @@ import timber.log.Timber
     WebDav::class,
     Smb::class,
     MetaDataCache::class,
-    BilibiliSource::class,
-    BilibiliImportTask::class,
-    BilibiliImportItem::class,
+    ExternalImportSource::class,
+    ExternalImportTask::class,
+    ExternalImportItem::class,
     BilibiliCollectionLink::class
   ], version = AppDatabase.VERSION, exportSchema = true
 )
@@ -66,11 +67,11 @@ abstract class AppDatabase : RoomDatabase() {
 
   abstract fun metaDataCacheDao(): MetaDataCacheDao
 
-  abstract fun bilibiliDao(): BilibiliDao
+  abstract fun externalImportDao(): ExternalImportDao
 
   companion object {
 
-    const val VERSION = 8
+    const val VERSION = 9
 
     @Volatile
     private var INSTANCE: AppDatabase? = null
@@ -96,6 +97,7 @@ abstract class AppDatabase : RoomDatabase() {
           .addMigrations(migration5to6)
           .addMigrations(migration6to7)
           .addMigrations(migration7to8)
+          .addMigrations(migration8to9)
           .build()
       database.invalidationTracker.addObserver(object :
         InvalidationTracker.Observer(PlayList.TABLE_NAME, PlayQueue.TABLE_NAME) {
